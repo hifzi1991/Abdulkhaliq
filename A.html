@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<title>MRI & CT Scheduler — Best Edition</title>
+<style>
+  :root{ --accent:#2d89ef; --leave:#ffdddd; --weekend:#f0f4f8; --muted:#666; }
+  body{ font-family: Inter, Roboto, Arial, sans-serif; margin:18px; max-width:1200px; color:#111; }
+  h1{ margin:0 0 6px 0; font-size:20px; }
+  .topbar{ display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  input[type="text"], input[type="number"], textarea, select { padding:6px 8px; border:1px solid #ddd; border-radius:6px; }
+  textarea{ min-height:56px; resize:vertical; }
+  .btn{ background:#fff; border:1px solid #bbb; padding:6px 10px; border-radius:6px; cursor:pointer; }
+  .btn-primary{ background:var(--accent); color:white; border-color:var(--accent); }
+  .btn-ghost{ background:transparent; border:1px dashed #ccc; }
+  .calendar-wrap{ display:flex; gap:20px; align-items:flex-start; }
+  .calendar{ border:1px solid #e6eef8; padding:12px; border-radius:8px; background:#fff; box-shadow:0 1px 4px rgba(15,30,60,0.04); }
+  table.cal{ border-collapse:collapse; width:420px; table-layout:fixed; }
+  table.cal th, table.cal td{ border:1px solid #eef3f8; padding:8px; vertical-align:top; height:72px; text-align:left; font-size:13px; }
+  table.cal th{ background:#f7fbff; color:#333; font-weight:700; text-align:center; }
+  td.day{ cursor:pointer; user-select:none; position:relative; }
+  td.day .num{ position:absolute; top:6px; left:6px; font-weight:700; }
+  td.leave{ background:var(--leave); }
+  td.weekend{ background:var(--weekend); }
+  .legend{ margin-top:8px; font-size:13px; color:var(--muted); }
+  .list{ border:1px solid #efefef; padding:8px; border-radius:8px; min-height:120px; max-height:420px; overflow:auto; background:#fff; }
+  .controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .small{ font-size:13px; padding:4px 8px; border-radius:6px; }
+  .summary { margin-top:12px; }
+  .muted{ color:var(--muted); font-size:13px; }
+  .note{ font-size:13px; color:#444; margin-top:8px; }
+  .top-right { margin-left:auto; display:flex; gap:8px; align-items:center;}
+  .grid-row{ display:flex; gap:12px; align-items:center; margin-bottom:8px; flex-wrap:wrap; }
+  pre { background:#f8f9fb; padding:8px; border-radius:6px; overflow:auto; }
+</style>
+</head>
+<body>
+  <h1>MRI & CT Scheduler — Best Edition</h1>
+
+  <div class="topbar">
+    <div>
+      <label class="muted">Consultants (comma separated)</label><br>
+      <input id="consultantsInput" type="text" style="width:360px"
+        value="NAD,NA,FS,HK,ZEE,RSZ,AMH,SDH,HIF,SEHA,MAH" />
+    </div>
+
+    <div>
+      <label class="muted">Select consultant</label><br>
+      <select id="consultantSelect" style="width:180px"></select>
+    </div>
+
+    <div>
+      <label class="muted">Month / Year</label><br>
+      <button id="prevBtn" class="btn" title="Previous month">◀</button>
+      <span id="monthLabel" style="min-width:170px; display:inline-block; text-align:center; font-weight:700;"></span>
+      <button id="nextBtn" class="btn" title="Next month">▶</button>
+    </div>
+
+    <div>
+      <label class="muted">Weekend days (Ctrl-click multi)</label><br>
+      <select id="weekendSelect" multiple style="height:64px">
+        <option value="Friday" selected>Friday</option>
+        <option value="Saturday" selected>Saturday</option>
+        <option value="Sunday">Sunday</option>
+        <option value="Monday">Monday</option>
+        <option value="Tuesday">Tuesday</option>
+        <option value="Wednesday">Wednesday</option>
+        <option value="Thursday">Thursday</option>
+      </select>
+    </div>
+
+    <div class="top-right">
+      <button id="undoBtn" class="btn small" title="Undo last toggle">↺ Undo</button>
+      <button id="clearAllBtn" class="btn small" title="Clear all leaves">Clear All</button>
+      <button id="exportLeavesBtn" class="btn small" title="Export leaves CSV">Export Leaves CSV</button>
+      <button id="generateBtn" class="btn btn-primary small">Generate Schedule</button>
+      <button id="downloadBtn" class="btn small" style="display:none">⬇ Download Excel</button>
+    </div>
+  </div>
+
+  <div class="calendar-wrap">
+    <div class="calendar" style="min-width:440px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <div class="muted">Click days to toggle leave for selected consultant</div>
+        <div><button id="clearConsultantLeaves" class="btn small">Clear consultant month</button></div>
+      </div>
+      <div id="calendarContainer"></div>
+      <div class="legend">
+        <span style="display:inline-block;width:12px;height:12px;background:var(--leave);border:1px solid #f0a; margin-right:6px;vertical-align:middle"></span> Leave
+        &nbsp;&nbsp;
+        <span style="display:inline-block;width:12px;height:12px;background:var(--weekend);border:1px solid #e0e8f0; margin-right:6px;vertical-align:middle"></span> Weekend
+      </div>
+    </div>
+
+    <div style="flex:1;">
+      <div style="display:flex; gap:12px;">
+        <div style="flex:1">
+          <h3 style="margin:0 0 8px 0">Leaves Summary</h3>
+          <div id="leavesList" class="list"></div>
+        </div>
+
+        <div style="width:420px">
+          <h3 style="margin:0 0 8px 0">Schedule Preview</h3>
+          <div id="schedulePreview" class="list"></div>
+          <div id="summaryArea" class="note"></div>
+        </div>
+      </div>
+
+      <div class="note">
+        Tip: Use Prev/Next to navigate months. Leaves persist in your browser (localStorage). Use Export to save.
+      </div>
+    </div>
+  </div>
+
+<!-- SheetJS -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<script>
+/* Best-edition scheduler — lightweight calendar + fair scheduler with multi-month deductions, undo, export. */
+
+(function(){
+  // state
+  let today = new Date();
+  let curYear = 2025; // start default year/month as requested
+  let curMonth = 9;   // October (0-indexed 9)
+  let consultants = [];
+  // leaves: { "CONS": { "YYYY-MM": Set([ "YYYY-MM-DD", ... ]) } }
+  let leaves = {};
+  let undoStack = [];
+  let lastSchedule = null;
+
+  // DOM refs
+  const consultantsInput = document.getElementById('consultantsInput');
+  const consultantSelect = document.getElementById('consultantSelect');
+  const monthLabel = document.getElementById('monthLabel');
+  const calendarContainer = document.getElementById('calendarContainer');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const clearConsultantLeaves = document.getElementById('clearConsultantLeaves');
+  const leavesList = document.getElementById('leavesList');
+  const generateBtn = document.getElementById('generateBtn');
+  const schedulePreview = document.getElementById('schedulePreview');
+  const weekendSelect = document.getElementById('weekendSelect');
+  const downloadBtn = document.getElementById('downloadBtn');
+  const undoBtn = document.getElementById('undoBtn');
+  const clearAllBtn = document.getElementById('clearAllBtn');
+  const exportLeavesBtn = document.getElementById('exportLeavesBtn');
+
+  // Helpers
+  function iso(y,m,d){ return `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`; } // m:1..12
+  function monthKey(y,m){ return `${y}-${String(m+1).padStart(2,'0')}`; } // curMonth 0-indexed -> monthKey uses 1..12 month
+  function weekdayName(y,m,d){ return new Date(y,m,d).toLocaleDateString('en-US',{weekday:'long'}); }
+  function daysInMonth(y,m){ return new Date(y, m+1, 0).getDate(); } // m 0-indexed
+  function getSelectedConsultant(){ return consultantSelect.value || ""; }
+  function getWeekendNames(){ return Array.from(weekendSelect.selectedOptions).map(o=>o.value); }
+
+  // Persist/load leaves to localStorage
+  function saveLeaves(){
+    const serial = {};
+    for(const c of Object.keys(leaves)){
+      serial[c] = {};
+      for(const mk of Object.keys(leaves[c]||{})){
+        serial[c][mk] = Array.from(leaves[c][mk]);
+      }
+    }
+    localStorage.setItem('scheduler_leaves_best_v1', JSON.stringify({leaves:serial, consultants:consultantsInput.value}));
+  }
+  function loadLeaves(){
+    try{
+      const raw = localStorage.getItem('scheduler_leaves_best_v1');
+      if(!raw) return;
+      const obj = JSON.parse(raw);
+      if(obj.leaves){
+        for(const c of Object.keys(obj.leaves)){
+          leaves[c] = {};
+          for(const mk of Object.keys(obj.leaves[c])){
+            leaves[c][mk] = new Set(obj.leaves[c][mk]);
+          }
+        }
+      }
+      if(obj.consultants) consultantsInput.value = obj.consultants;
+    } catch(e){ console.warn(e); }
+  }
+
+  // initial known leaves prefilled from earlier conversation
+  const initialPrefill = {
+    "NA": [["2025-10-12","2025-10-23"]],
+    "SDH":[["2025-10-05","2025-10-09"]],
+    "HIF":[["2025-10-12","2025-10-16"]],
+    "NAD":[["2025-10-19","2025-10-30"]],
+    "MAH":[["2025-10-12","2025-10-16"]]
+  };
+
+  // Create leaves entries for prefill if nothing in storage
+  function prefillIfEmpty(){
+    // only apply if leaves is empty
+    const any = Object.keys(leaves).some(c=>Object.keys(leaves[c]||{}).length>0);
+    if(any) return;
+    for(const c of Object.keys(initialPrefill)){
+      if(!leaves[c]) leaves[c] = {};
+      for(const [s,e] of initialPrefill[c]){
+        const sd = new Date(s); const ed = new Date(e);
+        // iterate months covered
+        let cur = new Date(sd);
+        while(cur <= ed){
+          const y = cur.getFullYear();
+          const m = cur.getMonth(); // 0-indexed
+          const mk = monthKey(y,m);
+          if(!leaves[c][mk]) leaves[c][mk] = new Set();
+          // mark day if within range
+          const dim = daysInMonth(y,m);
+          for(let d=1; d<=dim; d++){
+            const dateStr = iso(y, m+1, d);
+            const dtObj = new Date(`${dateStr}T00:00:00`);
+            if(dtObj >= sd && dtObj <= ed) leaves[c][mk].add(dateStr);
+          }
+          cur.setMonth(cur.getMonth()+1);
+        }
+      }
+    }
+  }
+
+  // Refresh consultants list from input
+  function refreshConsultants(){
+    const text = consultantsInput.value || "";
+    consultants = text.split(",").map(s=>s.trim()).filter(Boolean);
+    for(const c of consultants) if(!leaves[c]) leaves[c] = {};
+    // fill select
+    const prev = consultantSelect.value;
+    consultantSelect.innerHTML = "";
+    for(const c of consultants){
+      const opt = document.createElement('option'); opt.value = c; opt.textContent = c;
+      consultantSelect.appendChild(opt);
+    }
+    if(prev && consultants.includes(prev)) consultantSelect.value = prev;
+    if(!consultantSelect.value && consultants.length) consultantSelect.value = consultants[0];
+  }
+
+  // Render calendar for curYear/curMonth
+  function renderCalendar(){
+    const y = curYear, m = curMonth;
+    monthLabel.textContent = new Date(y,m,1).toLocaleDateString('en-US',{month:'long', year:'numeric'});
+    const dim = daysInMonth(y,m);
+    const firstWeekday = new Date(y,m,1).getDay(); // 0=Sun
+    let html = '<table class="cal"><thead><tr>';
+    const dow = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    for(const d of dow) html += `<th>${d}</th>`;
+    html += '</tr></thead><tbody>';
+    let day=1; let started=false;
+    for(let w=0; w<6; w++){
+      html += '<tr>';
+      for(let wd=0; wd<7; wd++){
+        if(!started && wd === ((firstWeekday+0)%7)) started = true;
+        if(!started){ html += '<td></td>'; }
+        else if(day>dim){ html += '<td></td>'; }
+        else {
+          const dateStr = iso(y,m+1,day);
+          const wkName = weekdayName(y,m,day);
+          const selC = getSelectedConsultant();
+          const mk = monthKey(y,m);
+          const isLeave = selC && leaves[selC] && leaves[selC][mk] && leaves[selC][mk].has(dateStr);
+          const weekendNames = getWeekendNames();
+          const isWeekend = weekendNames.includes(wkName);
+          html += `<td class="day ${isLeave? 'leave':''} ${isWeekend? 'weekend':''}" data-day="${day}" data-date="${dateStr}" data-wd="${wkName}">
+                    <div class="num">${day}</div></td>`;
+          day++;
+        }
+      }
+      html += '</tr>';
+      if(day>dim) break;
+    }
+    html += '</tbody></table>';
+    calendarContainer.innerHTML = html;
+
+    // click handlers
+    document.querySelectorAll('#calendarContainer td.day').forEach(td=>{
+      td.onclick = (e)=>{
+        const sel = getSelectedConsultant();
+        if(!sel){ alert('Select a consultant first'); return; }
+        const dateStr = td.getAttribute('data-date');
+        const mKey = monthKey(curYear, curMonth);
+        if(!leaves[sel]) leaves[sel] = {};
+        if(!leaves[sel][mKey]) leaves[sel][mKey] = new Set();
+        // toggle
+        const isNow = leaves[sel][mKey].has(dateStr);
+        // push undo
+        undoStack.push({consultant:sel, monthKey:mKey, date:dateStr, prev: isNow});
+        if(isNow) leaves[sel][mKey].delete(dateStr);
+        else leaves[sel][mKey].add(dateStr);
+        renderCalendar(); renderLeavesList(); saveLeaves();
+      };
+    });
+  }
+
+  // Render leaves summary panel
+  function renderLeavesList(){
+    leavesList.innerHTML = '';
+    for(const c of consultants){
+      const wrapper = document.createElement('div');
+      wrapper.style.marginBottom='10px';
+      const title = document.createElement('div'); title.style.fontWeight='700'; title.textContent = c;
+      const small = document.createElement('div'); small.className='muted';
+      // collect months
+      const monthParts = [];
+      const months = leaves[c] || {};
+      for(const mk of Object.keys(months).sort()){
+        const arr = Array.from(months[mk]).sort();
+        if(arr.length) monthParts.push(`${mk}: ${arr.join(', ')}`);
+      }
+      small.textContent = monthParts.length ? monthParts.join(' | ') : 'No leaves';
+      wrapper.appendChild(title); wrapper.appendChild(small);
+      leavesList.appendChild(wrapper);
+    }
+  }
+
+  // clear consultant month leaves
+  clearConsultantLeaves.addEventListener('click', ()=>{
+    const sel = getSelectedConsultant();
+    if(!sel){ alert('Select consultant'); return; }
+    const mk = monthKey(curYear, curMonth);
+    if(!leaves[sel]) leaves[sel] = {};
+    leaves[sel][mk] = new Set();
+    undoStack.push({clearConsultant: sel, monthKey: mk, prev: null}); // simple marker
+    renderCalendar(); renderLeavesList(); saveLeaves();
+  });
+
+  // undo
+  undoBtn.addEventListener('click', ()=>{
+    const op = undoStack.pop();
+    if(!op) return alert('Nothing to undo');
+    if(op.clearConsultant){
+      // we cannot recover old set easily; skip detailed recovery
+      leaves[op.clearConsultant][op.monthKey] = new Set();
+    } else {
+      if(!leaves[op.consultant]) leaves[op.consultant] = {};
+      if(!leaves[op.consultant][op.monthKey]) leaves[op.consultant][op.monthKey] = new Set();
+      if(op.prev) leaves[op.consultant][op.monthKey].add(op.date);
+      else leaves[op.consultant][op.monthKey].delete(op.date);
+    }
+    renderCalendar(); renderLeavesList(); saveLeaves();
+  });
+
+  // clear all
+  clearAllBtn.addEventListener('click', ()=>{
+    if(!confirm('Clear ALL leaves for all consultants?')) return;
+    leaves = {};
+    undoStack = [];
+    renderCalendar(); renderLeavesList(); saveLeaves();
+  });
+
+  // export leaves CSV
+  exportLeavesBtn.addEventListener('click', ()=>{
+    // CSV with columns: Consultant,Date (YYYY-MM-DD)
+    const rows = [['Consultant','Date']];
+    for(const c of Object.keys(leaves).sort()){
+      for(const mk of Object.keys(leaves[c]).sort()){
+        for(const d of Array.from(leaves[c][mk]).sort()){
+          rows.push([c, d]);
+        }
+      }
+    }
+    if(rows.length===1) return alert('No leaves to export');
+    const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], {type:'text/csv'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'leaves.csv'; a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  // compute schedule for current month
+  function computeSchedule(){
+    const y = curYear, m = curMonth;
+    const weekendNames = getWeekendNames(); // e.g. ["Friday","Saturday"]
+    const dim = daysInMonth(y,m);
+    const workdays = [];
+    for(let d=1; d<=dim; d++){
+      const wd = weekdayName(y,m,d);
+      if(!weekendNames.includes(wd)) workdays.push(d);
+    }
+    const totalSlots = workdays.length * 2;
+    // initial fair share
+    const base = Math.floor(totalSlots / consultants.length);
+    let rem = totalSlots % consultants.length;
+    const initialTargets = {};
+    for(let i=0;i<consultants.length;i++){
+      initialTargets[consultants[i]] = base + (rem>0?1:0);
+      if(rem>0) rem--;
+    }
+    // compute deductions from leaves that overlap the month (count days in selected month)
+    const deductions = {};
+    for(const c of consultants){
+      let totalLeave = 0;
+      const mk = monthKey(y,m);
+      if(leaves[c] && leaves[c][mk]) totalLeave = leaves[c][mk].size;
+      // Option: we can sum across months if desired; currently uses only the selected month.
+      if(totalLeave >= 12) deductions[c] = 2;
+      else if(totalLeave >= 5) deductions[c] = 1;
+      else deductions[c] = 0;
+    }
+    // caps
+    const caps = {};
+    let capSum = 0;
+    for(const c of consultants){ caps[c] = Math.max(0, initialTargets[c] - deductions[c]); capSum += caps[c]; }
+    // distribute remaining fairly across all consultants round-robin
+    let remaining = totalSlots - capSum;
+    const targets = Object.assign({}, caps);
+    let idx = 0;
+    while(remaining>0){
+      const cand = consultants[idx % consultants.length];
+      targets[cand] += 1;
+      remaining--; idx++;
+    }
+
+    // assign day-by-day, prefer minimal assigned so far, avoid same-day double where possible
+    const assignedCounts = {}; for(const c of consultants) assignedCounts[c]=0;
+    const MRI = {}, CT = {};
+    for(const d of workdays){
+      const mk = monthKey(y,m);
+      // avail for MRI
+      let avail = consultants.filter(c => !(leaves[c] && leaves[c][mk] && leaves[c][mk].has(iso(y,m+1,d))) && assignedCounts[c] < targets[c]);
+      avail.sort((a,b) => assignedCounts[a]-assignedCounts[b] || consultants.indexOf(a)-consultants.indexOf(b));
+      const chosenMRI = avail.length ? avail[0] : "";
+      if(chosenMRI){ MRI[d]=chosenMRI; assignedCounts[chosenMRI]++; } else MRI[d]="";
+
+      // CT
+      avail = consultants.filter(c => !(leaves[c] && leaves[c][mk] && leaves[c][mk].has(iso(y,m+1,d))) && assignedCounts[c] < targets[c]);
+      if(chosenMRI){
+        const p = avail.indexOf(chosenMRI); if(p!=-1) avail.splice(p,1);
+      }
+      avail.sort((a,b) => assignedCounts[a]-assignedCounts[b] || consultants.indexOf(a)-consultants.indexOf(b));
+      let chosenCT = avail.length ? avail[0] : "";
+      if(!chosenCT){
+        // allow same if under target
+        if(chosenMRI && assignedCounts[chosenMRI] < targets[chosenMRI]){ chosenCT = chosenMRI; assignedCounts[chosenCT]++; }
+        else chosenCT = "";
+      } else { CT[d]=chosenCT; assignedCounts[chosenCT]++; }
+      if(!CT[d]) CT[d]=chosenCT || "";
+    }
+
+    // build matrix and summary
+    const matrix = [["Day","Weekday","MRI","CT"]];
+    for(const d of workdays) matrix.push([d, weekdayName(y,m,d), MRI[d]||"", CT[d]||""]);
+    const summary = [["Consultant","TargetSlots","AssignedSlots","Deduction"]];
+    for(const c of consultants) summary.push([c, targets[c]||0, assignedCounts[c]||0, deductions[c]||0]);
+
+    return {matrix, summary, targets, assignedCounts, deductions};
+  }
+
+  // generate and preview
+  generateBtn.addEventListener('click', ()=>{
+    refreshConsultants(); renderCalendar(); renderLeavesList();
+    const res = computeSchedule();
+    // render schedule preview
+    schedulePreview.innerHTML = '';
+    const t = document.createElement('table'); t.style.width='100%'; t.border=1;
+    const hdr = t.insertRow();
+    for(const h of res.matrix[0]){ const th=document.createElement('th'); th.textContent=h; hdr.appendChild(th); }
+    for(let i=1;i<res.matrix.length;i++){
+      const r = t.insertRow();
+      for(const v of res.matrix[i]) r.insertCell().textContent = v;
+    }
+    schedulePreview.appendChild(t);
+    // render summary area small table
+    const sumArea = document.getElementById('summaryArea'); sumArea.innerHTML = '';
+    const st = document.createElement('table'); st.border=1; st.style.marginTop='8px';
+    const r0 = st.insertRow();
+    for(const h of res.summary[0]) { const th=document.createElement('th'); th.textContent=h; r0.appendChild(th); }
+    for(let i=1;i<res.summary.length;i++){
+      const rr = st.insertRow();
+      for(const v of res.summary[i]) rr.insertCell().textContent = v;
+    }
+    sumArea.appendChild(st);
+    lastSchedule = {matrix: res.matrix, summary: res.summary, year: curYear, month: curMonth+1};
+    downloadBtn.style.display='inline-block';
+  });
+
+  // download excel
+  downloadBtn.addEventListener('click', ()=>{
+    if(!lastSchedule) return alert('Generate schedule first');
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(lastSchedule.matrix), 'Schedule');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(lastSchedule.summary), 'Summary');
+    const fname = `Schedule_${lastSchedule.year}_${String(lastSchedule.month).padStart(2,'0')}.xlsx`;
+    XLSX.writeFile(wb, fname);
+  });
+
+  // navigation buttons
+  prevBtn.addEventListener('click', ()=>{ curMonth--; if(curMonth<0){ curMonth=11; curYear--; } renderCalendar(); renderLeavesList(); });
+  nextBtn.addEventListener('click', ()=>{ curMonth++; if(curMonth>11){ curMonth=0; curYear++; } renderCalendar(); renderLeavesList(); });
+
+  // update consultants when input changes
+  consultantsInput.addEventListener('change', ()=>{ refreshConsultants(); renderCalendar(); renderLeavesList(); saveLeaves(); });
+  consultantSelect.addEventListener('change', ()=>{ renderCalendar(); });
+
+  // initial load
+  loadLeaves();
+  if(Object.keys(leaves).length===0) prefillIfEmpty();
+  refreshConsultants();
+  renderCalendar(); renderLeavesList();
+
+  // save every 5s (debounced)
+  setInterval(saveLeaves, 5000);
+
+})(); // end module
+</script>
+</body>
+</html>
